@@ -1,10 +1,10 @@
 # 本地开发与贡献
 
-vedioagent 使用 MIT 许可证，见 [LICENSE](LICENSE)。可以克隆、运行、修改和分发项目；保留许可证和版权声明。第三方依赖与镜像仍适用各自许可证。
+VideoAgent 使用 MIT 许可证，见 [LICENSE](LICENSE)。可以克隆、运行、修改和分发项目；保留许可证和版权声明。第三方依赖与镜像仍适用各自许可证。
 
 ## 获取与运行
 
-先 Fork [VideoAgentDemo](https://github.com/MOLI0711/VideoAgentDemo)，再克隆你自己的 Fork 并创建功能分支。希望仅运行项目时可以直接克隆上游的 `main` 分支；本地未提交的修改不会出现在远程仓库中。
+先 Fork [VideoAgent](https://github.com/L123121/VideoAgent)，再克隆你自己的 Fork 并创建功能分支。希望仅运行项目时可以直接克隆上游的 `main` 分支；本地未提交的修改不会出现在远程仓库中。
 
 推荐按照 [README](README.md#克隆后在本地运行推荐) 的 Docker 流程运行：
 

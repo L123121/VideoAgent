@@ -64,7 +64,7 @@ def main():
                 child = subprocess.Popen(command, cwd=cwd, env=env, stdout=log, stderr=log, start_new_session=True)
             children.append((name, child))
             print(f"Started {name}; log: {log_path}", flush=True)
-        print(f"vedioagent: {web_config['public_origin']} — Ctrl+C stops these application processes.", flush=True)
+        print(f"VideoAgent: {web_config['public_origin']} — Ctrl+C stops these application processes.", flush=True)
         while not stopped:
             for name, child in children:
                 if child.poll() is not None:

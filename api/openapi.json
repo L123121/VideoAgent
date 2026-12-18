@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "vedioagent API",
+    "title": "VideoAgent API",
     "version": "0.1.0",
     "description": "当前 internal/api 实现的接口契约。所有时间戳字段为 RFC 3339，视频时间位置以毫秒为单位。列表统一 {items: []}。受保护路由按当前用户校验所有权，无权访问按 404 处理。JSON 请求上限 1 MiB，拒绝未知字段及尾随 JSON；按字段另有 UTF-8 字节限制。访客初始化无须凭据；受保护非 GET/HEAD 操作仍要求 Cookie 与 X-CSRF-Token；任何非 GET/HEAD 请求若携带 Origin，须与 app.public_origin 完全一致。没有自动 Bearer/API-key 认证、注册、外部视频 URL 导入或 OpenAPI 在线服务端点。本文件为静态契约，不表示服务自动暴露 /openapi.json。"
   },

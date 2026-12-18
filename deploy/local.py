@@ -104,7 +104,7 @@ def wait_ready(origin, timeout):
         try:
             with urlopen(origin + "/readyz", timeout=2) as response:
                 if json.load(response).get("status") == "ready":
-                    print(f"vedioagent is ready: {origin}")
+                    print(f"VideoAgent is ready: {origin}")
                     return
         except (OSError, ValueError):
             pass

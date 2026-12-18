@@ -1,6 +1,6 @@
 # 开发实施状态 · 2026-10-23
 
-依据技术设计与开发文档，在本地 `feat/video-agent-platform` 工作区落地首版；10 月 23 日继续改为 vedioagent 免密码开放工作台并补齐本地依赖。发布目标为 [VideoAgentDemo](https://github.com/MOLI0711/VideoAgentDemo) 的 `main` 分支。原设计文档保留，本文记录实际结果，不将计划项当作已完成。
+依据技术设计与开发文档，在本地 `feat/video-agent-platform` 工作区落地首版；10 月 23 日继续改为 vedioagent 免密码开放工作台并补齐本地依赖。发布目标为 [VideoAgent](https://github.com/L123121/VideoAgent) 的 `main` 分支。原设计文档保留，本文记录实际结果，不将计划项当作已完成。
 
 ## 已实现
 

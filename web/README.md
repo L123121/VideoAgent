@@ -1,4 +1,4 @@
-# vedioagent 视频知识工作台
+# VideoAgent 视频知识工作台
 
 Vue 3 + TypeScript + Vite 的中文工作台，与项目 Go API 同源部署。开发代理将 `/v1` 转发到 `http://127.0.0.1:8080`，前端没有静态答案或自动成功的演示分支。
 

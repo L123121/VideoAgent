@@ -141,7 +141,7 @@
 - .runtime/ 存放忽略的本地日志、临时上传和测试产物；只清理本次明确生成的内容。web/dist/、web/node_modules/、configs/local.yaml 不提交。
 - Go 模块路径为 github.com/MOLI0711/MOLIVedio；go.mod/go.sum 由主执行者统一修改。
 - 结果发布必须验证 MySQL 租约与 attempt；业务权限基于 owner_id；最终回答保留实际证据。
-- 产品名为 vedioagent，采用免密码的独立访客空间；不得以共享 owner 暴露其他访客资料。已有有效 Cookie 保留原身份。
+- 产品名为 VideoAgent，采用免密码的独立访客空间；不得以共享 owner 暴露其他访客资料。已有有效 Cookie 保留原身份。
 - 默认测试不调用付费模型；真实连通验证单独启用，mock 或未执行测试不能描述为真实验证。
 - README 和 docs/implementation-status.md 记录实际可用命令、实现进度及缺少的环境条件。
 

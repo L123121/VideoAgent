@@ -84,13 +84,13 @@ onMounted(connect)
 <template>
   <main v-if="!auth.ready" class="connection-screen" aria-busy="true">
     <div class="connection-card">
-      <p class="wordmark">vedioagent</p>
+      <p class="wordmark">VideoAgent</p>
       <p class="muted" role="status">正在连接你的工作台…</p>
     </div>
   </main>
   <main v-else-if="!auth.user" class="connection-screen">
     <section class="connection-card panel">
-      <p class="wordmark">vedioagent</p>
+      <p class="wordmark">VideoAgent</p>
       <h1>暂时无法打开工作台</h1>
       <p class="error" role="alert">{{ auth.error || '连接暂时不可用，请稍后重试。' }}</p>
       <button class="primary" @click="connect">重新连接</button>
@@ -99,7 +99,7 @@ onMounted(connect)
   <div v-else class="app-shell">
     <aside class="sidebar">
       <a href="#" class="wordmark" @click.prevent="openLibrary"
-        >vedioagent<span class="wordmark-detail">VIDEO KNOWLEDGE</span></a
+        >VideoAgent<span class="wordmark-detail">VIDEO KNOWLEDGE</span></a
       >
       <nav aria-label="主导航">
         <button :class="{ active: page === 'library' }" @click="openLibrary">
@@ -125,7 +125,7 @@ onMounted(connect)
     <div class="main-shell">
       <header class="topbar">
         <span
-          >vedioagent /
+          >VideoAgent /
           {{ page === 'agents' ? 'Agent 工作室' : selectedID ? '视频工作台' : '视频资料库' }}</span
         ><span class="environment-tag">{{
           mockMode ? '合成测试模式' : disabledMode ? '模型服务未启用' : '视频知识工作台'

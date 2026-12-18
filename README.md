@@ -1,10 +1,26 @@
-# vedioagent · Go 视频 Agent 工作台
+# VideoAgent · Go 视频 Agent 工作台
+
+[![CI](https://github.com/L123121/VideoAgent/actions/workflows/ci.yaml/badge.svg)](https://github.com/L123121/VideoAgent/actions/workflows/ci.yaml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
+![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white)
+
+> 上传视频 → 异步转写与画面文字提取 → 带版本检索索引 → 证据可追溯的问答、结构化总结与思维导图。
 
 上传视频，异步提取音频、字幕、关键帧及 OCR，构建带版本的检索索引，再通过可配置 Agent 回答问题。回答引用字幕区间或画面，点击可回到原视频。摘要走固定 Map/Reduce，问答走 Eino 工具循环。
 
 这是可运行的首版实现。访客无需注册或密码，打开页面即可使用。没有云端凭据时可以验证访客空间、Agent 管理、真实上传和持久任务；示例配置明确关闭 ASR/模型，不会编造字幕或答案。验证范围与剩余工作见 [实施状态](docs/implementation-status.md)。
 
 原始依据：[开发文档](docs/video-agent-development-guide.md) · [技术实现方案](docs/video-agent-technical-design.md)。
+
+## 核心特性
+
+- **端到端视频理解管线**：上传、探测、音频提取、关键帧抽取、ASR/OCR、片段构建与索引发布；ASR 与关键帧 OCR 分支并行，OCR 内部 4 路并发。
+- **证据约束的 Agent 问答**：Eino 工具循环（检索、读取片段、查看画面、读取概要），最终 claim 必须引用本次实际读到的证据 ID；SSE 支持断点续传。
+- **结构化摘要与思维导图**：Map/Reduce 摘要产出章节化论点，并由已校验 claims 按证据时间生成可点击定位、可导出 Markdown 的思维导图。
+- **LLM 输出鲁棒性**：严格 JSON 校验前做有界修复（Markdown 围栏、尾逗号、字符串内换行），失败自动纠错重试；仍失败时问答显式降级、摘要按分片/归并组降级并写入 `limitations`，不因单点异常终止整个任务。
+- **可靠持久任务**：MySQL DAG、幂等键、租约与心跳、Outbox/Inbox、checkpoint 恢复、取消与旧 lease fencing；模型调用有跨 attempt 预算与结算账本。
+- **一键本地环境**：`python3 deploy/local.py init && up` 构建前端、Go 服务、FFmpeg/Tesseract 及 MySQL/Redis/Kafka/ES/S3 中间件；无云凭据时明确显示能力未启用，不伪造结果。
 
 ## 技术与进程
 
@@ -22,8 +38,8 @@
 安装 Git、Python 3.9+ 和 Docker Engine/Desktop（含 Compose v2），启动 Docker。此方式将前端、Go 服务、FFmpeg/OCR 及中间件都放进容器，不需要先在宿主机安装 Go 或 Node。Windows 推荐在 WSL2 中执行；Podman 需额外安装 Compose provider。首次构建会下载镜像、Go/npm 依赖和媒体工具，建议给容器环境分配至少 8 GB 内存。
 
 ```bash
-git clone https://github.com/MOLI0711/VideoAgentDemo.git
-cd VideoAgentDemo
+git clone https://github.com/L123121/VideoAgent.git
+cd VideoAgent
 python3 deploy/local.py init
 python3 deploy/local.py up
 ```
