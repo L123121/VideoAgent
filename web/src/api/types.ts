@@ -100,12 +100,18 @@ export interface Evidence {
   asset_id?: string
   text?: string
 }
+export interface MindmapNode {
+  text: string
+  evidence_ids?: string[]
+  children?: MindmapNode[]
+}
 export interface Answer {
   answer_status: string
   mock?: boolean
   claims: { text: string; evidence_ids: string[] }[]
   evidence: Evidence[]
   limitations: string[]
+  mindmap?: MindmapNode
 }
 export interface Run {
   run_id: string

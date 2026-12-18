@@ -9,13 +9,17 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/MOLI0711/MOLIVedio/internal/domain"
 	"github.com/MOLI0711/MOLIVedio/internal/provider"
 	"github.com/MOLI0711/MOLIVedio/internal/retrieval"
 	"github.com/MOLI0711/MOLIVedio/internal/workflow"
+	"golang.org/x/sync/errgroup"
 )
+
+const ocrFrameConcurrency = 4
 
 func (p *Pipeline) OCR(ctx context.Context, l *domain.Lease) (domain.StepResult, error) {
 	dir, err := p.workdir(l)
@@ -30,41 +34,51 @@ func (p *Pipeline) OCR(ctx context.Context, l *domain.Lease) (domain.StepResult,
 	if len(frames) == 0 || len(frames) > 256 {
 		return domain.StepResult{}, fail("INVALID_FRAME_COUNT", nil)
 	}
-	failed := 0
+	var failed atomic.Int64
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(ocrFrameConcurrency)
 	for i := range frames {
-		if err = ctx.Err(); err != nil {
-			return domain.StepResult{}, err
-		}
-		f := &frames[i]
-		asset, err := p.deps.Repository.GetAsset(ctx, l.Job.OwnerID, f.AssetID)
-		if err != nil {
-			return domain.StepResult{}, execution(err)
-		}
-		if asset.VideoVersionID != l.Job.VideoVersionID || asset.OwnerID != l.Job.OwnerID || asset.Kind != "FRAME" {
-			return domain.StepResult{}, fail("FRAME_SCOPE_MISMATCH", nil)
-		}
-		path := filepath.Join(dir, fmt.Sprintf("frame-%06d.jpg", i))
-		if err = p.download(ctx, *asset, path); err != nil {
-			return domain.StepResult{}, err
-		}
-		result, ocrErr := p.deps.Media.OCR(ctx, path)
-		_ = os.Remove(path)
-		if ctx.Err() != nil {
-			return domain.StepResult{}, ctx.Err()
-		}
-		if ocrErr != nil {
-			f.OCRStatus = "FAILED"
-			f.OCRText = ""
-			failed++
-			continue
-		}
-		if len(result.Text) > 64<<10 {
-			return domain.StepResult{}, fail("OCR_TEXT_TOO_LARGE", nil)
-		}
-		f.OCRText = strings.TrimSpace(result.Text)
-		f.OCRStatus = "SUCCEEDED"
+		i := i
+		g.Go(func() error {
+			if err := gctx.Err(); err != nil {
+				return err
+			}
+			f := &frames[i]
+			asset, err := p.deps.Repository.GetAsset(gctx, l.Job.OwnerID, f.AssetID)
+			if err != nil {
+				return execution(err)
+			}
+			if asset.VideoVersionID != l.Job.VideoVersionID || asset.OwnerID != l.Job.OwnerID || asset.Kind != "FRAME" {
+				return fail("FRAME_SCOPE_MISMATCH", nil)
+			}
+			path := filepath.Join(dir, fmt.Sprintf("frame-%06d.jpg", i))
+			if err := p.download(gctx, *asset, path); err != nil {
+				return err
+			}
+			result, ocrErr := p.deps.Media.OCR(gctx, path)
+			_ = os.Remove(path)
+			if gctx.Err() != nil {
+				return gctx.Err()
+			}
+			if ocrErr != nil {
+				f.OCRStatus = "FAILED"
+				f.OCRText = ""
+				failed.Add(1)
+				return nil
+			}
+			if len(result.Text) > 64<<10 {
+				return fail("OCR_TEXT_TOO_LARGE", nil)
+			}
+			f.OCRText = strings.TrimSpace(result.Text)
+			f.OCRStatus = "SUCCEEDED"
+			return nil
+		})
 	}
-	return domain.StepResult{Frames: frames, Skipped: failed == len(frames), Metadata: marshal(map[string]any{"frame_count": len(frames), "failed_count": failed, "degraded": failed > 0})}, nil
+	if err = g.Wait(); err != nil {
+		return domain.StepResult{}, err
+	}
+	failedCount := int(failed.Load())
+	return domain.StepResult{Frames: frames, Skipped: failedCount == len(frames), Metadata: marshal(map[string]any{"frame_count": len(frames), "failed_count": failedCount, "degraded": failedCount > 0, "concurrency": ocrFrameConcurrency})}, nil
 }
 
 func (p *Pipeline) BuildSegments(ctx context.Context, l *domain.Lease) (domain.StepResult, error) {

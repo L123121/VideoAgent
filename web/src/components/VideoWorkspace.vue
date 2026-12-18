@@ -11,8 +11,10 @@ import type {
   Segment,
   Video,
 } from '../api/types'
+import { downloadMindmap } from '../lib/mindmap'
 import { isTerminal, seekSeconds, timestamp } from '../lib/timeline'
 import JobProgress from './JobProgress.vue'
+import MindMap from './MindMap.vue'
 import RunAnswer from './RunAnswer.vue'
 import RunPanel from './RunPanel.vue'
 import StatusBadge from './StatusBadge.vue'
@@ -288,6 +290,12 @@ async function retryVideoJob(id: string) {
   await refreshVideo()
   emit('refresh')
 }
+function exportMindmap() {
+  const map = video.value?.summary?.mindmap
+  if (!map) return
+  const safe = (video.value?.title || 'video').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 60)
+  downloadMindmap(`${safe}-mindmap.md`, map)
+}
 async function summarize() {
   if (!video.value?.active_content_version || !chosenAgent.value) return
   error.value = ''
@@ -371,9 +379,18 @@ async function summarize() {
         <section class="panel">
           <div class="section-heading">
             <h2>章节与概要</h2>
-            <button v-if="video.active_content_version" :disabled="!chosenAgent" @click="summarize">
-              {{ video.summary ? '重新生成概要' : '生成概要' }}
-            </button>
+            <div class="section-actions">
+              <button v-if="video.summary?.mindmap" class="text-button" @click="exportMindmap">
+                导出导图
+              </button>
+              <button
+                v-if="video.active_content_version"
+                :disabled="!chosenAgent"
+                @click="summarize"
+              >
+                {{ video.summary ? '重新生成概要' : '生成概要' }}
+              </button>
+            </div>
           </div>
           <JobProgress
             v-if="summaryJobID"
@@ -394,6 +411,11 @@ async function summarize() {
               </li>
             </ol>
             <p v-else class="muted">当前概要尚无章节划分。</p>
+            <MindMap
+              v-if="video.summary.mindmap"
+              :mindmap="video.summary.mindmap"
+              :evidence="video.summary.evidence"
+              @seek="seek" />
             <RunAnswer :answer="video.summary" @seek="seek"
           /></template>
           <p v-else class="muted">

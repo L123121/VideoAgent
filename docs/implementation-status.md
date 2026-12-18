@@ -90,3 +90,12 @@
 5. 完整 OpenTelemetry 链路、成本看板、生产告警/访客配额与身份恢复策略、Kubernetes/公网发布尚未验收。CI 文件与 Dockerfile 已提供，容器镜像已在本机真实构建；尚未运行远端 CI，也未验收其他操作系统和 CPU 架构。
 
 因此应描述为“已实现并验证核心工程链路的首版”，不能描述为“所有开发计划与生产验收均已完成”。下一步应先完成真实服务与视频验收，再决定性能、成本和规模指标。
+
+## 模型输出鲁棒性与性能增强（2026-12-18）
+
+- 新增 `internal/agent/jsonx.go`：模型响应在严格校验失败后，限量剥离 Markdown 围栏/前后说明、提取首个平衡 JSON 对象、去尾逗号并转义字符串内控制字符，再交给原 `Validate` 完成状态、数量与证据 ID 校验；`Validate` 本身保持严格语义不变。
+- Agent 最终答案最多追加 2 次纠错重试；预算耗尽或仍不可解析时返回 `insufficient_evidence` 并记录 `limitations`，不再因单个畸形答案使整个运行失败。视觉帧描述解析复用同一容错解码。
+- 摘要 Map/Reduce 每次模型调用对无效输出做最多 2 次纠错重试（每次仍计入 96 次调用上限与模型账本）；单个 Map 分组失败时跳过该组，Reduce 分组失败时省略该组原始论点，均在 `limitations` 中说明，已完成分组与最终结果继续由 checkpoint 恢复。
+- 摘要 `Result` 增加 `mindmap` 字段：由最终 claims 按证据最早时间分入 60 秒分支（仅一个时间窗时为平铺）生成，节点仅复用 claim 的证据 ID，不引入新事实；前端新增 `MindMap.vue`，节点可点击定位视频时间并支持导出 Markdown 大纲。
+- 性能：配置新增 `model.disable_thinking`，开启时请求携带 `enable_thinking: false` 与 `thinking: {type: disabled}`；`OpenAICompatible` 按请求 `max_tokens` 动态计算上下文超时（90s + 25ms/token，额外最多 5 分钟、总计最多 10 分钟），embedding 使用基础超时；`OCR` 改为 4 路有界并发，帧顺序与结果字段保持稳定，ASR/OCR 继续通过 DAG 并行。
+- 验证：`go test ./...`、`go vet ./...`、`go test -tags=integration ./internal/agent` 编译并通过（真实 MySQL 用例因未设置 `VA_MYSQL_TEST_ADMIN_DSN` 按预期跳过）；前端 `vitest` 24 项、`vue-tsc --noEmit`、生产构建通过。新增测试覆盖围栏/尾逗号/原始换行修复、未知证据仍拒绝、Agent 降级、思维导图分组与 Markdown 导出、thinking 开关、动态超时。

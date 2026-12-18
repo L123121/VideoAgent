@@ -241,7 +241,7 @@ func (w *Worker) inspect(ctx context.Context, l *domain.Lease, state *State, sta
 			Description string `json:"description"`
 		} `json:"frames"`
 	}
-	if e = decodeArgs(res.Content, &answer); e != nil {
+	if e = decodeTolerant(res.Content, &answer); e != nil {
 		return nil, e
 	}
 	if len(answer.Frames) > len(selected) {

@@ -75,7 +75,7 @@ func Open(ctx context.Context, c config.Config) (*Runtime, error) {
 	case "mock":
 		r.Model, e = provider.NewMockModel(fixture.Model)
 	case "live":
-		r.Model, e = provider.NewOpenAICompatible(provider.ModelConfig{BaseURL: c.Model.Endpoint, APIKey: os.Getenv(c.Model.APIKeyEnv), ChatModel: c.Model.ChatModel, VisionModel: c.Model.VisionModel, EmbeddingModel: c.Model.EmbeddingModel, EmbeddingDimensions: c.Search.Dimensions})
+		r.Model, e = provider.NewOpenAICompatible(provider.ModelConfig{BaseURL: c.Model.Endpoint, APIKey: os.Getenv(c.Model.APIKeyEnv), ChatModel: c.Model.ChatModel, VisionModel: c.Model.VisionModel, EmbeddingModel: c.Model.EmbeddingModel, EmbeddingDimensions: c.Search.Dimensions, DisableThinking: c.Model.DisableThinking})
 	}
 	if e != nil {
 		return nil, e

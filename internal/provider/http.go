@@ -19,13 +19,19 @@ func configuredURL(raw string, allowHTTP bool) (*url.URL, error) {
 	}
 	return u, nil
 }
-func boundedClient(input *http.Client, timeout time.Duration) *http.Client {
+
+// boundedClient intentionally leaves Timeout unset: each call sets a context
+// deadline derived from the request's output budget.
+func boundedClient(input *http.Client, timeout ...time.Duration) *http.Client {
 	client := &http.Client{}
 	if input != nil {
 		copy := *input
 		client = &copy
 	}
-	client.Timeout = timeout
+	client.Timeout = 0
+	if len(timeout) > 0 && timeout[0] > 0 {
+		client.Timeout = timeout[0]
+	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return client
 }

@@ -37,6 +37,7 @@ model:
   chat_model: ""
   vision_model: ""
   embedding_model: ""
+  disable_thinking: false
 asr:
   mode: disabled
   secret_id_env: VA_ASR_SECRET_ID

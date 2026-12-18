@@ -51,7 +51,7 @@ python3 deploy/local.py down     # 停止本项目，保留数据卷与私有配
 
 编辑 **`.runtime/container/config.yaml` 和 `.runtime/container/env`**。这是每位开发者自己的配置，网站访客无需填写。
 
-1. 在 `env` 填 `VA_MODEL_API_KEY`。在 YAML 将 `model.mode` 设为 `live`，填写供应商的兼容 API 根地址、`chat_model`、`vision_model` 和 `embedding_model`。当前 adapter 共用一个模型供应商地址和密钥；模型需支持应用使用的工具调用、JSON 输出、视觉或文本向量接口。
+1. 在 `env` 填 `VA_MODEL_API_KEY`。在 YAML 将 `model.mode` 设为 `live`，填写供应商的兼容 API 根地址、`chat_model`、`vision_model` 和 `embedding_model`。当前 adapter 共用一个模型供应商地址和密钥；模型需支持应用使用的工具调用、JSON 输出、视觉或文本向量接口。若供应商支持关闭思考模式，可将 `model.disable_thinking` 设为 `true`，请求会附带 `enable_thinking: false` 与 `thinking: {type: disabled}` 以降低结构化输出的延迟。
 2. 在 `env` 填腾讯 ASR 的 `VA_ASR_SECRET_ID`、`VA_ASR_SECRET_KEY`，将 `asr.mode` 设为 `live`，选择已开通的地域和识别引擎。
 3. 开通私有 COS 桶，在 `asr_stage` 填 `bucket`、`region` 和地域 endpoint，在 `env` 填 `VA_COS_SECRET_ID`、`VA_COS_SECRET_KEY`。云 ASR 读取此处暂存的音频；原始视频和本地处理产物仍可留在本地 SeaweedFS。
 4. 将 `search.enabled` 设为 `true`，`search.dimensions` 填所选 embedding 模型实际支持的输出维度，设置固定 `embedding_profile`、独立 `index_name`。ES 已包含在容器环境中。更换模型或维度时换新 profile/index 并重新处理视频。
@@ -130,6 +130,9 @@ python3 deploy/with-env.py .runtime/dev.env go run ./cmd/devtool -action provide
 - 文本模型调用另有持久预留/结算账本，未知用量不释放预算；输入采用字节数估计，不能描述为适配任意 tokenizer 的精确上界，视觉/embedding 不计入此文本账本。
 - SSE 持久化 seq 支持 `after_seq`/`Last-Event-ID`；最终答案、消息、状态和终态事件同事务提交。
 - 最终 claim 必须引用实际读过的证据 ID；结构校验不能保证语义绝对正确，需人工评测。
+- 模型输出先严格校验，失败时做有界 JSON 修复（剥离 Markdown 围栏与前后说明、去尾逗号、转义字符串内换行）并最多重试 2 次；仍失败时问答显式降级为 `insufficient_evidence` 并写入 `limitations`，摘要按分片跳过失败分组或省略失败的归并组并记录 `limitations`，不会因单点输出异常终止整个任务。修复不会放宽证据 ID 校验。
+- 摘要结果附带 `mindmap`：由最终已校验 claims 按证据时间归组生成，不新增事实；前端展示可点击定位到视频时间点，并可导出 Markdown 大纲。
+- 模型请求超时按输出规模动态计算（基础 90s + 25ms/请求 `max_tokens`，上限 10 分钟）；OCR 帧级并行 4 路，ASR 与 OCR 分支原本即由 DAG 并行执行。
 
 ## 测试与评测
 

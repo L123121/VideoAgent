@@ -1237,3 +1237,72 @@ a {
   font-size: 11px;
   margin: 0 0 22px;
 }
+
+.section-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mindmap {
+  margin: 18px 0 6px;
+  padding: 14px;
+  border: 1px solid #e6ecdf;
+  border-radius: 8px;
+  background: #fafcf8;
+}
+.mindmap h4 {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin: 0 0 10px;
+}
+.mindmap-root {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.mindmap-root span {
+  color: #81aa67;
+  margin-right: 6px;
+  font-size: 10px;
+}
+.mindmap ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  border-left: 1px solid #dbe5d2;
+  padding-left: 10px;
+}
+.mindmap-node {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  padding: 3px 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  font-weight: 400;
+}
+.mindmap-node:not(.static):hover {
+  background: #f2f6ec;
+}
+.mindmap-node.static {
+  color: #5b6b53;
+  font-weight: 600;
+  cursor: default;
+}
+.mindmap-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: #799764;
+}
+.mindmap li.branch > .mindmap-node {
+  padding-left: 0;
+}

@@ -22,6 +22,7 @@ type ModelConfig struct {
 	Timeout             time.Duration
 	MaxRequestBytes     int64
 	MaxResponseBytes    int64
+	DisableThinking     bool // Ask compatible providers to skip reasoning tokens when supported.
 	AllowInsecureHTTP   bool // Explicit local/test endpoints only.
 }
 
@@ -56,7 +57,7 @@ func NewOpenAICompatible(cfg ModelConfig) (*OpenAICompatible, error) {
 		cfg.VisionModel = cfg.ChatModel
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
-	return &OpenAICompatible{cfg: cfg, client: boundedClient(cfg.HTTPClient, cfg.Timeout)}, nil
+	return &OpenAICompatible{cfg: cfg, client: boundedClient(cfg.HTTPClient)}, nil
 }
 
 func (p *OpenAICompatible) Chat(ctx context.Context, request ChatRequest) (ChatResponse, error) {
@@ -160,6 +161,12 @@ func (p *OpenAICompatible) chat(ctx context.Context, model string, request ChatR
 	if request.JSONMode {
 		body["response_format"] = map[string]string{"type": "json_object"}
 	}
+	if p.cfg.DisableThinking {
+		// Dialects used by compatible providers: Qwen/DashScope reads
+		// enable_thinking, Zhipu/GLM-style endpoints read thinking.type.
+		body["enable_thinking"] = false
+		body["thinking"] = map[string]string{"type": "disabled"}
+	}
 	if len(request.Tools) > 0 {
 		tools := make([]any, 0, len(request.Tools))
 		for _, tool := range request.Tools {
@@ -171,7 +178,9 @@ func (p *OpenAICompatible) chat(ctx context.Context, model string, request ChatR
 		body["tools"] = tools
 		body["tool_choice"] = "auto"
 	}
-	data, headers, err := p.post(ctx, "/chat/completions", body)
+	callCtx, cancel := context.WithTimeout(ctx, chatTimeout(p.cfg.Timeout, request.MaxTokens))
+	defer cancel()
+	data, headers, err := p.post(callCtx, "/chat/completions", body)
 	if err != nil {
 		return ChatResponse{}, err
 	}
@@ -239,7 +248,9 @@ func (p *OpenAICompatible) Embed(ctx context.Context, input []string) (Embedding
 			return EmbeddingResponse{}, &Error{Code: "EMPTY_EMBEDDING_INPUT"}
 		}
 	}
-	data, headers, err := p.post(ctx, "/embeddings", map[string]any{"model": p.cfg.EmbeddingModel, "input": input, "encoding_format": "float"})
+	callCtx, cancel := context.WithTimeout(ctx, chatTimeout(p.cfg.Timeout, 0))
+	defer cancel()
+	data, headers, err := p.post(callCtx, "/embeddings", map[string]any{"model": p.cfg.EmbeddingModel, "input": input, "encoding_format": "float"})
 	if err != nil {
 		return EmbeddingResponse{}, err
 	}
@@ -279,4 +290,31 @@ func (p *OpenAICompatible) Embed(ctx context.Context, input []string) (Embedding
 		out.Vectors[item.Index] = item.Embedding
 	}
 	return out, nil
+}
+
+const (
+	modelTimeoutPerToken = 25 * time.Millisecond
+	modelTimeoutMaxExtra = 5 * time.Minute
+	modelTimeoutMax      = 10 * time.Minute
+)
+
+// chatTimeout scales the per-request deadline with the requested output budget:
+// small structured responses use the base timeout, while large summaries get
+// proportionally more time without waiting forever on a stalled provider.
+func chatTimeout(base time.Duration, maxTokens int) time.Duration {
+	if base <= 0 {
+		base = 90 * time.Second
+	}
+	extra := time.Duration(maxTokens) * modelTimeoutPerToken
+	if extra < 0 {
+		extra = 0
+	}
+	if extra > modelTimeoutMaxExtra {
+		extra = modelTimeoutMaxExtra
+	}
+	total := base + extra
+	if total > modelTimeoutMax {
+		total = modelTimeoutMax
+	}
+	return total
 }

@@ -93,12 +93,13 @@ type Config struct {
 }
 
 type Model struct {
-	Mode           string `yaml:"mode"`
-	Endpoint       string `yaml:"endpoint"`
-	APIKeyEnv      string `yaml:"api_key_env"`
-	ChatModel      string `yaml:"chat_model"`
-	VisionModel    string `yaml:"vision_model"`
-	EmbeddingModel string `yaml:"embedding_model"`
+	Mode            string `yaml:"mode"`
+	Endpoint        string `yaml:"endpoint"`
+	APIKeyEnv       string `yaml:"api_key_env"`
+	ChatModel       string `yaml:"chat_model"`
+	VisionModel     string `yaml:"vision_model"`
+	EmbeddingModel  string `yaml:"embedding_model"`
+	DisableThinking bool   `yaml:"disable_thinking"`
 }
 
 func Default() Config {

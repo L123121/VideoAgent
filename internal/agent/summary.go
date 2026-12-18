@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/MOLI0711/MOLIVedio/internal/domain"
 	"github.com/MOLI0711/MOLIVedio/internal/provider"
 	"github.com/MOLI0711/MOLIVedio/internal/workflow"
+	"strings"
 )
 
 // Summary has a separate 96-request ceiling, including unknown network outcomes.
@@ -23,8 +25,16 @@ type summaryState struct {
 	Calls        int              `json:"calls"`
 	Usage        []provider.Usage `json:"usage"`
 	Mock         bool             `json:"mock"`
+	Limitations  []string         `json:"limitations,omitempty"`
 	Final        *Result          `json:"final,omitempty"`
 }
+
+// summaryOutputError marks a model response that stayed invalid after bounded
+// repair attempts. Callers may degrade one map group instead of failing the job.
+type summaryOutputError struct{ err error }
+
+func (e *summaryOutputError) Error() string { return e.err.Error() }
+func (e *summaryOutputError) Unwrap() error { return e.err }
 
 // Summary is a fixed map/reduce workflow. It does not recursively invoke the agent.
 func (w *Worker) summary(ctx context.Context, l *domain.Lease) (domain.StepResult, error) {
@@ -89,29 +99,49 @@ func (w *Worker) summary(ctx context.Context, l *domain.Lease) (domain.StepResul
 	if cfg.Prompt != "" {
 		prompt += "\nApplication preference: " + cfg.Prompt
 	}
-	call := func(input any, allowed map[string]Evidence) ([]Claim, error) {
-		if state.Calls >= maxSummaryCalls {
-			return nil, &workflow.ExecutionError{Code: "SUMMARY_BUDGET_EXCEEDED"}
+	call := func(input any, allowed map[string]Evidence) ([]Claim, []string, error) {
+		messages := []provider.Message{{Role: "system", Content: prompt}, {Role: "user", Content: string(bytesOf(input))}}
+		var lastErr error
+		for attempt := 0; attempt < 3; attempt++ {
+			if state.Calls >= maxSummaryCalls {
+				return nil, nil, &workflow.ExecutionError{Code: "SUMMARY_BUDGET_EXCEEDED"}
+			}
+			state.Calls++
+			state.Usage = append(state.Usage, provider.Usage{Known: false})
+			if e = save(); e != nil {
+				return nil, nil, e
+			}
+			response, callErr := meter.Chat(ctx, provider.ChatRequest{Messages: messages, MaxTokens: 1800, JSONMode: true})
+			if callErr != nil {
+				// Network/transport outcomes are handled by workflow recovery; only
+				// invalid model output is retried in-process.
+				return nil, nil, &workflow.ExecutionError{Code: "SUMMARY_MODEL_FAILED", Cause: callErr, Retryable: retryableModel(callErr)}
+			}
+			state.Usage[len(state.Usage)-1] = response.Usage
+			state.Mock = state.Mock || response.Mock
+			valid, verifyErr := ParseResult(response.Content, allowed)
+			if verifyErr == nil && len(valid.Claims) > 3 {
+				verifyErr = errors.New("summary exceeded per-group claim limit")
+			}
+			if verifyErr == nil {
+				return valid.Claims, valid.Limitations, nil
+			}
+			lastErr = verifyErr
+			if attempt < 2 {
+				messages = append(messages,
+					provider.Message{Role: "assistant", Content: response.Content},
+					provider.Message{Role: "user", Content: "Your previous response was invalid or did not match the required schema. Return ONLY the required JSON object using only the supplied evidence IDs."})
+			}
 		}
-		state.Calls++
-		state.Usage = append(state.Usage, provider.Usage{Known: false})
-		if e = save(); e != nil {
-			return nil, e
+		return nil, nil, &summaryOutputError{err: lastErr}
+	}
+	addLimitations := func(items []string) {
+		for _, item := range items {
+			item = strings.TrimSpace(item)
+			if item != "" && len(state.Limitations) < 10 {
+				state.Limitations = append(state.Limitations, truncate(item, 300))
+			}
 		}
-		response, e := meter.Chat(ctx, provider.ChatRequest{Messages: []provider.Message{{Role: "system", Content: prompt}, {Role: "user", Content: string(bytesOf(input))}}, MaxTokens: 1800, JSONMode: true})
-		if e != nil {
-			return nil, &workflow.ExecutionError{Code: "SUMMARY_MODEL_FAILED", Cause: e, Retryable: retryableModel(e)}
-		}
-		state.Usage[len(state.Usage)-1] = response.Usage
-		state.Mock = state.Mock || response.Mock
-		valid, e := Validate(response.Content, allowed)
-		if e != nil {
-			return nil, e
-		}
-		if len(valid.Claims) > 3 {
-			return nil, errors.New("summary exceeded per-group claim limit")
-		}
-		return valid.Claims, nil
 	}
 	for state.MapIndex < len(groups) {
 		group := groups[state.MapIndex]
@@ -119,11 +149,21 @@ func (w *Worker) summary(ctx context.Context, l *domain.Lease) (domain.StepResul
 		for _, v := range group {
 			allowed[v.ID] = v
 		}
-		claims, e := call(group, allowed)
+		claims, limitations, e := call(group, allowed)
 		if e != nil {
+			var outputErr *summaryOutputError
+			if errors.As(e, &outputErr) {
+				addLimitations([]string{fmt.Sprintf("第 %d 个片段摘要生成失败，已跳过。", state.MapIndex+1)})
+				state.MapIndex++
+				if e = save(); e != nil {
+					return domain.StepResult{}, e
+				}
+				continue
+			}
 			return domain.StepResult{}, e
 		}
 		state.Partial = append(state.Partial, claims...)
+		addLimitations(limitations)
 		state.MapIndex++
 		if e = save(); e != nil {
 			return domain.StepResult{}, e
@@ -151,10 +191,20 @@ func (w *Worker) summary(ctx context.Context, l *domain.Lease) (domain.StepResul
 					allowed[id] = evidence[id]
 				}
 			}
-			claims, e := call(chunk, allowed)
+			claims, limitations, e := call(chunk, allowed)
 			if e != nil {
+				var outputErr *summaryOutputError
+				if errors.As(e, &outputErr) {
+					addLimitations([]string{"部分论点归并失败，已省略该组原始论点。"})
+					state.ReduceOffset = end
+					if e = save(); e != nil {
+						return domain.StepResult{}, e
+					}
+					continue
+				}
 				return domain.StepResult{}, e
 			}
+			addLimitations(limitations)
 			state.ReduceNext = append(state.ReduceNext, claims...)
 			state.ReduceOffset = end
 			if e = save(); e != nil {
@@ -173,7 +223,11 @@ func (w *Worker) summary(ctx context.Context, l *domain.Lease) (domain.StepResul
 			return domain.StepResult{}, e
 		}
 	}
-	wire := map[string]any{"status": "answered", "claims": state.Partial, "limitations": []string{}}
+	limitations := state.Limitations
+	if limitations == nil {
+		limitations = []string{}
+	}
+	wire := map[string]any{"status": "answered", "claims": state.Partial, "limitations": limitations}
 	if len(state.Partial) == 0 {
 		wire["status"] = "insufficient_evidence"
 	}
@@ -181,7 +235,12 @@ func (w *Worker) summary(ctx context.Context, l *domain.Lease) (domain.StepResul
 	if e != nil {
 		return domain.StepResult{}, e
 	}
+	title := ""
+	if video, videoErr := w.Store.GetVideo(ctx, l.Job.OwnerID, l.Job.VideoID); videoErr == nil {
+		title = video.Title
+	}
 	result.Mock = state.Mock
+	result.Mindmap = buildMindmap(title, result.Claims, evidence)
 	state.Final = &result
 	state.Phase = "done"
 	if e = save(); e != nil {

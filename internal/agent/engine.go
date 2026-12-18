@@ -31,11 +31,12 @@ type Claim struct {
 	EvidenceIDs []string `json:"evidence_ids"`
 }
 type Result struct {
-	AnswerStatus string     `json:"answer_status"`
-	Claims       []Claim    `json:"claims"`
-	Evidence     []Evidence `json:"evidence"`
-	Limitations  []string   `json:"limitations"`
-	Mock         bool       `json:"mock,omitempty"`
+	AnswerStatus string       `json:"answer_status"`
+	Claims       []Claim      `json:"claims"`
+	Evidence     []Evidence   `json:"evidence"`
+	Limitations  []string     `json:"limitations"`
+	Mindmap      *MindmapNode `json:"mindmap,omitempty"`
+	Mock         bool         `json:"mock,omitempty"`
 }
 type State struct {
 	Messages    []*schema.Message   `json:"messages"`
@@ -94,7 +95,7 @@ func (e *Engine) Run(ctx context.Context, question string, history []*schema.Mes
 	if state.Pending == nil && len(state.Messages) > 0 {
 		last := state.Messages[len(state.Messages)-1]
 		if last.Role == schema.Assistant && len(last.ToolCalls) == 0 {
-			if result, err := Validate(last.Content, state.Evidence); err == nil {
+			if result, err := ParseResult(last.Content, state.Evidence); err == nil {
 				for _, u := range state.Usage {
 					result.Mock = result.Mock || u.Mock
 				}
@@ -170,16 +171,24 @@ func (e *Engine) Run(ctx context.Context, question string, history []*schema.Mes
 			}
 		}
 	}
-	result, err := Validate(final, state.Evidence)
-	if err != nil && state.ModelCalls < e.Options.MaxModelCalls {
-		repair := append(append([]*schema.Message{}, state.Messages...), schema.UserMessage("Your previous final JSON was invalid. Return the required JSON using only existing evidence IDs; otherwise return insufficient_evidence with no claims."))
+	result, err := ParseResult(final, state.Evidence)
+	for attempt := 0; err != nil && attempt < 2 && state.ModelCalls < e.Options.MaxModelCalls; attempt++ {
+		if ctx.Err() != nil {
+			return Result{}, ctx.Err()
+		}
+		repair := append(append([]*schema.Message{}, state.Messages...), schema.UserMessage("Your previous final JSON was invalid or cited unavailable evidence. Return ONLY the required JSON object using only existing evidence IDs; otherwise return insufficient_evidence with no claims."))
 		msg, er := m.Generate(ctx, repair)
-		if er == nil {
-			result, err = Validate(msg.Content, state.Evidence)
+		if er != nil {
+			return Result{}, er
+		}
+		if msg != nil {
+			result, err = ParseResult(msg.Content, state.Evidence)
 		}
 	}
 	if err != nil {
-		return Result{}, err
+		// A single malformed final answer must not fail an otherwise valid run.
+		// Degrade explicitly instead of fabricating claims or evidence.
+		result = Result{AnswerStatus: "insufficient_evidence", Claims: []Claim{}, Evidence: []Evidence{}, Limitations: []string{"模型未返回可解析的结构化结果，已按证据不足处理。"}}
 	}
 	for _, u := range state.Usage {
 		result.Mock = result.Mock || u.Mock

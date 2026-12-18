@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { acceptEvent, snapshotCursor, type EventState } from '../stores/run-events'
 import { PART_BYTES, partPlan, pendingParts, uploadedBytes } from './upload'
+import { earliestEvidenceMs, mindmapMarkdown } from './mindmap'
 import { seekSeconds, timestamp } from './timeline'
 import { SubmissionKey } from '../api/client'
 
@@ -77,5 +78,29 @@ describe('结果不明的提交', () => {
     expect(changed).not.toBe(first)
     key.clear()
     expect(key.for({ question: '新问题' })).not.toBe(changed)
+  })
+})
+
+describe('思维导图', () => {
+  it('导出 Markdown 大纲并保留层级', () => {
+    const markdown = mindmapMarkdown({
+      text: '示例视频',
+      children: [
+        {
+          text: '0:00–1:00',
+          children: [{ text: '核心结论', evidence_ids: ['segment:a'] }],
+        },
+        { text: '第二分支' },
+      ],
+    })
+    expect(markdown).toBe('# 示例视频\n- 0:00–1:00\n  - 核心结论\n- 第二分支\n')
+  })
+  it('取节点证据中最早的时间戳', () => {
+    const evidence = [
+      { id: 'a', kind: 'transcript', start_ms: 9000, end_ms: 10000 },
+      { id: 'b', kind: 'frame', timestamp_ms: 3000 },
+    ]
+    expect(earliestEvidenceMs(['a', 'b', 'missing'], evidence)).toBe(3000)
+    expect(earliestEvidenceMs(undefined, evidence)).toBeUndefined()
   })
 })
